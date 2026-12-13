@@ -1,3 +1,4 @@
+
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
@@ -6,9 +7,10 @@ local TweenService = game:GetService("TweenService")
 local player = Players.LocalPlayer
 local IMAGE = "rbxassetid://8219182924"
 
-local RED = Color3.fromRGB(210, 15, 45)
-local BLACK = Color3.fromRGB(12, 12, 15)
+local RED = Color3.fromRGB(230, 20, 55)
+local DARK = Color3.fromRGB(12, 12, 17)
 local WHITE = Color3.fromRGB(245, 245, 245)
+local GRAY = Color3.fromRGB(155, 155, 165)
 
 local flying = false
 local flySpeed = 50
@@ -16,14 +18,16 @@ local walkSpeed = 16
 local jumpPower = 50
 local vertical = 0
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "ebsHub"
-gui.ResetOnSpawn = false
-gui.Parent = player:WaitForChild("PlayerGui")
+local attachment, velocity, orientation
 
-local function make(class, parent, props)
+local pg = player:WaitForChild("PlayerGui")
+
+local old = pg:FindFirstChild("euzica")
+if old then old:Destroy() end
+
+local function make(class, parent, properties)
     local obj = Instance.new(class)
-    for k, v in pairs(props) do
+    for k, v in pairs(properties or {}) do
         obj[k] = v
     end
     obj.Parent = parent
@@ -36,178 +40,276 @@ local function round(obj, radius)
     })
 end
 
-local function stroke(obj)
+local function stroke(obj, color)
     make("UIStroke", obj, {
-        Color = RED,
-        Thickness = 1.5
+        Color = color or RED,
+        Thickness = 1.2,
+        Transparency = 0.15
     })
 end
 
+local function gradient(obj, a, b)
+    make("UIGradient", obj, {
+        Color = ColorSequence.new(a, b),
+        Rotation = 45
+    })
+end
+
+local function animate(obj, props)
+    TweenService:Create(
+        obj,
+        TweenInfo.new(0.2, Enum.EasingStyle.Quint),
+        props
+    ):Play()
+end
+
+local gui = make("ScreenGui", pg, {
+    Name = "euzica",
+    ResetOnSpawn = false,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+})
+
 local main = make("Frame", gui, {
-    Size = UDim2.fromOffset(360, 300),
-    Position = UDim2.new(0.5, -180, 0.5, -150),
-    BackgroundColor3 = BLACK,
+    Size = UDim2.fromOffset(470, 320),
+    Position = UDim2.new(0.5, -235, 0.5, -160),
+    BackgroundColor3 = Color3.new(1, 1, 1),
     ClipsDescendants = true
 })
-round(main, 12)
+
+round(main, 15)
 stroke(main)
+
+gradient(main,
+    Color3.fromRGB(45, 5, 15),
+    Color3.fromRGB(8, 8, 12)
+)
+
+local scale = make("UIScale", main, {})
+
+local function resize()
+    local camera = workspace.CurrentCamera
+    if camera then
+        local v = camera.ViewportSize
+        scale.Scale = math.min(
+            1, (v.X - 30) / 470,
+            (v.Y - 40) / 320
+        )
+    end
+end
+
+resize()
+workspace.CurrentCamera:GetPropertyChangedSignal(
+    "ViewportSize"
+):Connect(resize)
 
 local bg = make("ImageLabel", main, {
     Size = UDim2.fromScale(1, 1),
     BackgroundTransparency = 1,
     Image = IMAGE,
-    ScaleType = Enum.ScaleType.Crop
+    ScaleType = Enum.ScaleType.Crop,
+    ImageTransparency = 0.15
 })
 
 local shade = make("Frame", main, {
     Size = UDim2.fromScale(1, 1),
-    BackgroundColor3 = BLACK,
-    BackgroundTransparency = 0.75
+    BackgroundColor3 = DARK,
+    BackgroundTransparency = 0.65
 })
 
-local header = make("TextLabel", main, {
-    Size = UDim2.new(1, -45, 0, 42),
-    BackgroundTransparency = 1,
-    Text = "ebs Hub | V3.0",
-    TextColor3 = RED,
-    Font = Enum.Font.GothamBold,
-    TextSize = 21,
-    Active = true
-})
+local function label(parent, text, size, pos, fontSize, color)
+    return make("TextLabel", parent, {
+        Size = size,
+        Position = pos,
+        BackgroundTransparency = 1,
+        Text = text,
+        TextColor3 = color or WHITE,
+        Font = Enum.Font.GothamBold,
+        TextSize = fontSize,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
+end
+
+local header = label(main, "euzica",
+    UDim2.new(1, -65, 0, 35),
+    UDim2.fromOffset(16, 3), 26, RED)
+
+header.Active = true
+
+label(main, "PERSONAL CONTROL PANEL",
+    UDim2.fromOffset(250, 15),
+    UDim2.fromOffset(17, 35), 9, GRAY)
 
 local function button(parent, text, size, pos)
     local b = make("TextButton", parent, {
         Size = size,
         Position = pos,
-        BackgroundColor3 = BLACK,
-        BackgroundTransparency = 0.2,
+        BackgroundColor3 = DARK,
+        BackgroundTransparency = 0.1,
         Text = text,
         TextColor3 = WHITE,
         Font = Enum.Font.GothamBold,
-        TextSize = 13
+        TextSize = 13,
+        AutoButtonColor = false
     })
-    round(b, 7)
+    round(b, 8)
     return b
 end
 
 local close = button(main, "X",
     UDim2.fromOffset(32, 32),
-    UDim2.new(1, -37, 0, 5))
+    UDim2.new(1, -42, 0, 10))
 
 local logo = make("ImageButton", gui, {
-    Size = UDim2.fromOffset(58, 58),
-    Position = UDim2.fromOffset(15, 140),
-    BackgroundColor3 = BLACK,
+    Size = UDim2.fromOffset(62, 62),
+    Position = UDim2.fromOffset(15, 120),
+    BackgroundColor3 = DARK,
     Image = IMAGE,
     ScaleType = Enum.ScaleType.Crop
 })
-round(logo, 29)
+
+round(logo, 18)
 stroke(logo)
+
+local fallback = label(logo, "euzica",
+    UDim2.fromScale(1, 1),
+    UDim2.fromOffset(0, 0), 13, RED)
+
+fallback.TextXAlignment = Enum.TextXAlignment.Center
+
+local function updateLogo()
+    fallback.Visible = not logo.IsLoaded
+end
+
+logo:GetPropertyChangedSignal("IsLoaded"):Connect(updateLogo)
+updateLogo()
 
 close.Activated:Connect(function()
     main.Visible = false
+    logo.Visible = true
 end)
 
-logo.Activated:Connect(function()
-    main.Visible = not main.Visible
-end)
-
-local function drag(handle, target)
-    local dragging = false
-    local start
-    local position
+local function drag(handle, target, onTap)
+    local active, start, position
+    local moved = false
 
     handle.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch
-        or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging = true
-            start = input.Position
-            position = target.Position
-
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    dragging = false
-                end
-            end)
+        if input.UserInputType ~= Enum.UserInputType.Touch
+        and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+            return
         end
+
+        active = input
+        start = input.Position
+        position = target.Position
+        moved = false
+
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                active = nil
+                if not moved and onTap then
+                    onTap()
+                end
+            end
+        end)
     end)
 
     UIS.InputChanged:Connect(function(input)
-        if dragging and (
-            input.UserInputType == Enum.UserInputType.Touch
-            or input.UserInputType == Enum.UserInputType.MouseMovement
-        ) then
+        if not active then return end
+
+        if input == active or
+        (active.UserInputType == Enum.UserInputType.MouseButton1
+        and input.UserInputType == Enum.UserInputType.MouseMovement) then
+
             local delta = input.Position - start
-            target.Position = UDim2.new(
-                position.X.Scale,
-                position.X.Offset + delta.X,
-                position.Y.Scale,
-                position.Y.Offset + delta.Y
-            )
+
+            if delta.Magnitude > 5 then
+                moved = true
+            end
+
+            if moved then
+                target.Position = UDim2.new(
+                    position.X.Scale,
+                    position.X.Offset + delta.X,
+                    position.Y.Scale,
+                    position.Y.Offset + delta.Y
+                )
+            end
         end
     end)
 end
 
 drag(header, main)
-drag(logo, logo)
+
+drag(logo, logo, function()
+    main.Visible = not main.Visible
+end)
 
 local sidebar = make("Frame", main, {
-    Size = UDim2.new(0, 90, 1, -48),
-    Position = UDim2.fromOffset(5, 45),
-    BackgroundColor3 = BLACK,
-    BackgroundTransparency = 0.25
+    Size = UDim2.new(0, 118, 1, -65),
+    Position = UDim2.fromOffset(9, 56),
+    BackgroundColor3 = DARK,
+    BackgroundTransparency = 0.18
 })
-round(sidebar, 8)
+
+round(sidebar, 10)
 
 local search = make("TextBox", main, {
-    Size = UDim2.new(1, -110, 0, 32),
-    Position = UDim2.fromOffset(103, 45),
-    BackgroundColor3 = BLACK,
-    BackgroundTransparency = 0.2,
-    PlaceholderText = "Search...",
+    Size = UDim2.new(1, -145, 0, 34),
+    Position = UDim2.fromOffset(136, 56),
+    BackgroundColor3 = DARK,
+    BackgroundTransparency = 0.15,
+    PlaceholderText = "Search functions...",
+    PlaceholderColor3 = GRAY,
     Text = "",
     TextColor3 = WHITE,
     Font = Enum.Font.Gotham,
     TextSize = 13,
     ClearTextOnFocus = false
 })
-round(search, 7)
+
+round(search, 8)
+stroke(search, Color3.fromRGB(80, 25, 40))
 
 local pages = {}
 local tabs = {}
 local current = "Main"
 
+local names = {"Main", "Player", "Visuals", "Settings"}
+local icons = {"◆", "◉", "◇", "⚙"}
+
 local function selectTab(name)
     current = name
+
     for n, page in pairs(pages) do
         page.Visible = n == name
-        tabs[n].BackgroundColor3 =
-            n == name and RED or BLACK
+        animate(tabs[n], {
+            BackgroundColor3 = n == name and RED or DARK
+        })
     end
 end
 
-for i, name in ipairs({
-    "Main", "Player", "Visuals", "Settings"
-}) do
-    local tab = button(sidebar, name,
-        UDim2.new(1, -10, 0, 35),
-        UDim2.fromOffset(5, 5 + (i-1)*42))
+for i, name in ipairs(names) do
+    local tab = button(sidebar,
+        icons[i] .. "  " .. name,
+        UDim2.new(1, -12, 0, 40),
+        UDim2.fromOffset(6, 7 + (i - 1) * 48))
 
     tabs[name] = tab
 
     local page = make("ScrollingFrame", main, {
-        Size = UDim2.new(1, -110, 1, -90),
-        Position = UDim2.fromOffset(103, 82),
+        Size = UDim2.new(1, -145, 1, -107),
+        Position = UDim2.fromOffset(136, 99),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         ScrollBarThickness = 3,
+        ScrollBarImageColor3 = RED,
         AutomaticCanvasSize = Enum.AutomaticSize.Y,
         CanvasSize = UDim2.new(),
         Visible = false
     })
 
     make("UIListLayout", page, {
-        Padding = UDim.new(0, 7),
+        Padding = UDim.new(0, 8),
         SortOrder = Enum.SortOrder.LayoutOrder
     })
 
@@ -219,59 +321,58 @@ for i, name in ipairs({
     end)
 end
 
-local function item(page, name)
+local function item(page, name, description)
     local row = make("Frame", pages[page], {
         Name = name,
-        Size = UDim2.new(1, -5, 0, 42),
-        BackgroundColor3 = BLACK,
-        BackgroundTransparency = 0.2
+        Size = UDim2.new(1, -6, 0, 57),
+        BackgroundColor3 = DARK,
+        BackgroundTransparency = 0.12
     })
-    round(row, 7)
 
-    make("TextLabel", row, {
-        Size = UDim2.new(0.65, -8, 1, 0),
-        Position = UDim2.fromOffset(8, 0),
-        BackgroundTransparency = 1,
-        Text = name,
-        TextColor3 = WHITE,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        Font = Enum.Font.Gotham,
-        TextSize = 13
-    })
+    round(row, 9)
+    stroke(row, Color3.fromRGB(65, 25, 38))
+
+    label(row, name,
+        UDim2.new(1, -85, 0, 23),
+        UDim2.fromOffset(11, 5), 14)
+
+    local desc = label(row, description,
+        UDim2.new(1, -90, 0, 25),
+        UDim2.fromOffset(11, 27), 10, GRAY)
+
+    desc.TextWrapped = true
 
     return row
 end
 
-local function toggle(page, name, default, callback)
-    local row = item(page, name)
+local function toggle(page, name, description, default, callback)
+    local row = item(page, name, description)
     local enabled = default
 
     local switch = button(row, "",
-        UDim2.fromOffset(45, 23),
-        UDim2.new(1, -53, 0.5, -11))
+        UDim2.fromOffset(48, 25),
+        UDim2.new(1, -59, 0.5, -12))
 
-    switch.BackgroundTransparency = 0
-    round(switch, 12)
+    round(switch, 15)
 
     local dot = make("Frame", switch, {
-        Size = UDim2.fromOffset(17, 17),
+        Size = UDim2.fromOffset(19, 19),
         BackgroundColor3 = WHITE
     })
-    round(dot, 9)
+
+    round(dot, 12)
 
     local function update()
-        TweenService:Create(switch,
-            TweenInfo.new(0.18), {
+        animate(switch, {
             BackgroundColor3 = enabled and RED
-                or Color3.fromRGB(65, 65, 65)
-        }):Play()
+                or Color3.fromRGB(55, 55, 65)
+        })
 
-        TweenService:Create(dot,
-            TweenInfo.new(0.18), {
+        animate(dot, {
             Position = enabled
-                and UDim2.fromOffset(25, 3)
+                and UDim2.fromOffset(26, 3)
                 or UDim2.fromOffset(3, 3)
-        }):Play()
+        })
     end
 
     switch.Activated:Connect(function()
@@ -283,20 +384,22 @@ local function toggle(page, name, default, callback)
     update()
 end
 
-local function numberBox(page, name, default, min, max, callback)
-    local row = item(page, name)
+local function numberBox(page, name, description, default, min, max, callback)
+    local row = item(page, name, description)
 
     local box = make("TextBox", row, {
-        Size = UDim2.fromOffset(60, 28),
-        Position = UDim2.new(1, -68, 0.5, -14),
-        BackgroundColor3 = Color3.fromRGB(40, 40, 45),
+        Size = UDim2.fromOffset(62, 30),
+        Position = UDim2.new(1, -73, 0.5, -15),
+        BackgroundColor3 = Color3.fromRGB(40, 20, 30),
         Text = tostring(default),
         TextColor3 = WHITE,
         Font = Enum.Font.GothamBold,
-        TextSize = 13,
+        TextSize = 14,
         ClearTextOnFocus = false
     })
-    round(box, 5)
+
+    round(box, 7)
+    stroke(box, RED)
 
     box.FocusLost:Connect(function()
         local value = math.clamp(
@@ -308,25 +411,28 @@ local function numberBox(page, name, default, min, max, callback)
     end)
 end
 
-local function humanoid()
-    return player.Character
-        and player.Character:FindFirstChildOfClass("Humanoid")
+local function getCharacter()
+    local char = player.Character
+    if not char then return end
+
+    return char:FindFirstChildOfClass("Humanoid"),
+        char:FindFirstChild("HumanoidRootPart")
 end
 
 local controls = make("Frame", gui, {
-    Size = UDim2.fromOffset(65, 110),
-    Position = UDim2.new(1, -80, 0.55, 0),
+    Size = UDim2.fromOffset(72, 120),
+    Position = UDim2.new(1, -90, 0.48, 0),
     BackgroundTransparency = 1,
     Visible = false
 })
 
-local up = button(controls, "UP",
-    UDim2.fromOffset(65, 48),
+local up = button(controls, "▲ UP",
+    UDim2.fromOffset(72, 50),
     UDim2.fromOffset(0, 0))
 
-local down = button(controls, "DOWN",
-    UDim2.fromOffset(65, 48),
-    UDim2.fromOffset(0, 58))
+local down = button(controls, "▼ DOWN",
+    UDim2.fromOffset(72, 50),
+    UDim2.fromOffset(0, 60))
 
 stroke(up)
 stroke(down)
@@ -336,6 +442,7 @@ local function hold(btn, direction)
         if input.UserInputType == Enum.UserInputType.Touch
         or input.UserInputType == Enum.UserInputType.MouseButton1 then
             vertical = direction
+
             input.Changed:Connect(function()
                 if input.UserInputState == Enum.UserInputState.End then
                     vertical = 0
@@ -348,54 +455,120 @@ end
 hold(up, 1)
 hold(down, -1)
 
-toggle("Main", "Fly", false, function(value)
-    flying = value
-    controls.Visible = value
-    vertical = 0
+local function clearFlight()
+    if velocity then velocity:Destroy() end
+    if orientation then orientation:Destroy() end
+    if attachment then attachment:Destroy() end
 
-    local h = humanoid()
+    velocity = nil
+    orientation = nil
+    attachment = nil
+end
+
+local function startFlight()
+    clearFlight()
+
+    local h, root = getCharacter()
+    if not h or not root then return end
+
+    h.AutoRotate = false
+    root.AssemblyAngularVelocity = Vector3.zero
+
+    attachment = make("Attachment", root, {
+        Name = "euzicaFlightAttachment"
+    })
+
+    velocity = make("LinearVelocity", root, {
+        Attachment0 = attachment,
+        RelativeTo = Enum.ActuatorRelativeTo.World,
+        VelocityConstraintMode = Enum.VelocityConstraintMode.Vector,
+        VectorVelocity = Vector3.zero,
+        ForceLimitsEnabled = false
+    })
+
+    orientation = make("AlignOrientation", root, {
+        Attachment0 = attachment,
+        Mode = Enum.OrientationAlignmentMode.OneAttachment,
+        RigidityEnabled = true,
+        Responsiveness = 100,
+        MaxTorque = math.huge
+    })
+
+    local look = root.CFrame.LookVector
+    local flat = Vector3.new(look.X, 0, look.Z)
+
+    if flat.Magnitude < 0.01 then
+        flat = Vector3.new(0, 0, -1)
+    end
+
+    orientation.CFrame = CFrame.lookAt(Vector3.zero, flat)
+end
+
+local function stopFlight()
+    clearFlight()
+
+    local h, root = getCharacter()
+
     if h then
-        h.PlatformStand = value
+        h.AutoRotate = true
+        h.PlatformStand = false
     end
 
-    if not value and player.Character then
-        local root = player.Character:FindFirstChild("HumanoidRootPart")
-        if root then
-            root.AssemblyLinearVelocity = Vector3.zero
+    if root then
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+    end
+end
+
+toggle("Main", "Fly",
+    "Stable flight and air suspension",
+    false, function(value)
+        flying = value
+        vertical = 0
+        controls.Visible = value
+
+        if value then
+            startFlight()
+        else
+            stopFlight()
         end
-    end
-end)
+    end)
 
-numberBox("Main", "Fly Speed", 50, 1, 200,
-    function(value)
+numberBox("Main", "Fly Speed",
+    "Adjust flight movement speed",
+    50, 1, 200, function(value)
         flySpeed = value
     end)
 
-numberBox("Player", "Walk Speed", 16, 0, 100,
-    function(value)
+numberBox("Player", "Walk Speed",
+    "Adjust character walking speed",
+    16, 0, 100, function(value)
         walkSpeed = value
-        local h = humanoid()
+        local h = getCharacter()
         if h then h.WalkSpeed = value end
     end)
 
-numberBox("Player", "Jump Power", 50, 0, 150,
-    function(value)
+numberBox("Player", "Jump Power",
+    "Adjust character jump strength",
+    50, 0, 150, function(value)
         jumpPower = value
-        local h = humanoid()
+        local h = getCharacter()
+
         if h then
             h.UseJumpPower = true
             h.JumpPower = value
         end
     end)
 
-RunService.Heartbeat:Connect(function()
+RunService.Heartbeat:Connect(function(dt)
     if not flying then return end
 
-    local char = player.Character
-    local h = humanoid()
-    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local h, root = getCharacter()
 
-    if not root or not h then return end
+    if not h or not root
+    or not velocity or not orientation then
+        return
+    end
 
     local y = vertical
 
@@ -407,50 +580,80 @@ RunService.Heartbeat:Connect(function()
         end
     end
 
-    root.AssemblyLinearVelocity =
-        (h.MoveDirection + Vector3.new(0, y, 0))
-        * flySpeed
+    local movement = h.MoveDirection
+    local direction = Vector3.new(
+        movement.X, y, movement.Z
+    )
+
+    if direction.Magnitude > 1 then
+        direction = direction.Unit
+    end
+
+    local target = direction * flySpeed
+
+    if direction.Magnitude < 0.01 then
+        velocity.VectorVelocity = Vector3.zero
+    else
+        velocity.VectorVelocity =
+            velocity.VectorVelocity:Lerp(
+                target,
+                math.clamp(dt * 12, 0, 1)
+            )
+    end
+
+    local flat = Vector3.new(
+        movement.X, 0, movement.Z
+    )
+
+    if flat.Magnitude > 0.05 then
+        orientation.CFrame =
+            CFrame.lookAt(Vector3.zero, flat.Unit)
+    end
+
+    root.AssemblyAngularVelocity = Vector3.zero
 end)
 
-toggle("Visuals", "Anime Background", true,
-    function(value)
+toggle("Visuals", "Anime Background",
+    "Show Kaneki and Rize artwork",
+    true, function(value)
         bg.Visible = value
     end)
 
-local statusRow = item("Visuals", "Image Status")
+local statusRow = item("Visuals",
+    "Image Status", "Artwork loading status")
 
-local status = make("TextLabel", statusRow, {
-    Size = UDim2.new(0.45, 0, 1, 0),
-    Position = UDim2.new(0.55, 0, 0, 0),
-    BackgroundTransparency = 1,
-    Text = "Checking...",
-    TextColor3 = WHITE,
-    TextSize = 11
-})
+local status = label(statusRow, "Checking",
+    UDim2.fromOffset(75, 30),
+    UDim2.new(1, -80, 0.5, -15),
+    10, GRAY)
 
-task.spawn(function()
-    for i = 1, 30 do
-        if bg.IsLoaded then
-            status.Text = "Loaded"
-            status.TextColor3 = Color3.fromRGB(60, 255, 100)
-            return
-        end
-        task.wait(1)
+status.TextXAlignment = Enum.TextXAlignment.Center
+
+local function imageStatus()
+    if bg.IsLoaded then
+        status.Text = "Loaded"
+        status.TextColor3 = Color3.fromRGB(70, 230, 130)
+    else
+        status.Text = "Not Loaded"
+        status.TextColor3 = RED
     end
+end
 
-    status.Text = "Not Loaded"
-    status.TextColor3 = RED
-end)
+bg:GetPropertyChangedSignal("IsLoaded"):Connect(imageStatus)
+task.delay(15, imageStatus)
 
-toggle("Settings", "Floating Logo", true,
-    function(value)
+toggle("Settings", "Floating Logo",
+    "Show the floating euzica icon",
+    true, function(value)
         logo.Visible = value
     end)
 
-toggle("Settings", "Dark Overlay", true,
-    function(value)
-        shade.BackgroundTransparency =
-            value and 0.75 or 1
+toggle("Settings", "Dark Overlay",
+    "Improve text readability",
+    true, function(value)
+        animate(shade, {
+            BackgroundTransparency = value and 0.65 or 1
+        })
     end)
 
 search:GetPropertyChangedSignal("Text"):Connect(function()
@@ -479,10 +682,15 @@ end)
 
 player.CharacterAdded:Connect(function(char)
     local h = char:WaitForChild("Humanoid")
+    char:WaitForChild("HumanoidRootPart")
+
     h.WalkSpeed = walkSpeed
     h.UseJumpPower = true
     h.JumpPower = jumpPower
-    h.PlatformStand = flying
+
+    if flying then
+        startFlight()
+    end
 end)
 
 selectTab("Main")
