@@ -1,38 +1,317 @@
 
 local p = game.Players.LocalPlayer
-local fly, y = false, 0
+local run = game:GetService("RunService")
+local pg = p:WaitForChild("PlayerGui")
 
-local gui = Instance.new("ScreenGui", p:WaitForChild("PlayerGui"))
-gui.Name = "FlyMenu"
-gui.ResetOnSpawn = false
-
-local function btn(txt, pos, fn)
-    local b = Instance.new("TextButton", gui)
-    b.Size = UDim2.fromOffset(110, 40)
-    b.Position = UDim2.new(0.65, 0, 0.3, pos)
-    b.Text = txt
-    b.BackgroundColor3 = Color3.fromRGB(25,25,25)
-    b.TextColor3 = Color3.new(1,1,1)
-    Instance.new("UICorner", b)
-    b.Activated:Connect(function() fn(b) end)
+if pg:FindFirstChild("unfeHub") then
+    pg.unfeHub:Destroy()
 end
 
-btn("FLY OFF", 0, function(b)
-    fly = not fly
-    y = 0
-    b.Text = fly and "FLY ON" or "FLY OFF"
+local gui = Instance.new("ScreenGui", pg)
+gui.Name = "unfeHub"
+gui.ResetOnSpawn = false
+
+local red = Color3.fromRGB(210, 15, 35)
+local black = Color3.fromRGB(12, 12, 12)
+local white = Color3.fromRGB(255, 255, 255)
+
+local function create(class, parent, props)
+    local obj = Instance.new(class)
+    for k,v in pairs(props) do
+        obj[k] = v
+    end
+    obj.Parent = parent
+    return obj
+end
+
+local function round(obj)
+    create("UICorner", obj, {
+        CornerRadius = UDim.new(0,8)
+    })
+end
+
+local main = create("Frame", gui, {
+    Size = UDim2.fromScale(0.75,0.75),
+    Position = UDim2.fromScale(0.125,0.125),
+    BackgroundColor3 = black,
+    ClipsDescendants = true
+})
+round(main)
+
+create("UIStroke", main, {
+    Color = red,
+    Thickness = 2
+})
+
+local bg = create("ImageLabel", main, {
+    Size = UDim2.fromScale(1,1),
+    BackgroundTransparency = 1,
+    Image = "rbxassetid://1581635947563458560",
+    ImageTransparency = 0.55,
+    ScaleType = Enum.ScaleType.Crop
+})
+
+local function button(parent, text, size, pos)
+    local b = create("TextButton", parent, {
+        Size = size,
+        Position = pos,
+        Text = text,
+        TextColor3 = white,
+        BackgroundColor3 = black,
+        Font = Enum.Font.GothamBold,
+        TextSize = 14
+    })
+    round(b)
+    return b
+end
+
+create("TextLabel", main, {
+    Size = UDim2.new(1,-50,0,40),
+    Text = "unfe Hub | Tokyo Ghoul",
+    TextColor3 = red,
+    BackgroundTransparency = 1,
+    Font = Enum.Font.GothamBold,
+    TextSize = 20
+})
+
+local open = button(gui,"U",
+    UDim2.fromOffset(45,45),
+    UDim2.fromScale(0.02,0.2))
+open.BackgroundColor3 = red
+
+local close = button(main,"-",
+    UDim2.fromOffset(35,30),
+    UDim2.new(1,-40,0,5))
+
+open.Activated:Connect(function()
+    main.Visible = not main.Visible
 end)
 
-btn("UP", 45, function() y = 1 end)
-btn("DOWN", 90, function() y = -1 end)
-btn("STOP", 135, function() y = 0 end)
+close.Activated:Connect(function()
+    main.Visible = false
+end)
 
-game:GetService("RunService").Heartbeat:Connect(function()
+local side = create("Frame", main, {
+    Position = UDim2.new(0,8,0,45),
+    Size = UDim2.new(0.27,-8,1,-53),
+    BackgroundColor3 = black,
+    BackgroundTransparency = 0.2
+})
+round(side)
+
+local search = create("TextBox", main, {
+    Position = UDim2.new(0.29,0,0,45),
+    Size = UDim2.new(0.69,0,0,30),
+    PlaceholderText = "Search...",
+    Text = "",
+    TextColor3 = white,
+    BackgroundColor3 = black,
+    ClearTextOnFocus = false
+})
+round(search)
+
+local content = create("ScrollingFrame", main, {
+    Position = UDim2.new(0.29,0,0,82),
+    Size = UDim2.new(0.69,0,1,-90),
+    BackgroundTransparency = 1,
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = red,
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+    CanvasSize = UDim2.new()
+})
+
+create("UIListLayout", content, {
+    Padding = UDim.new(0,6)
+})
+
+local fly = false
+local speed = 60
+local vertical = 0
+local jump = false
+
+local function action(name, callback)
+    local b = button(content,name,
+        UDim2.new(1,-6,0,35),
+        UDim2.new())
+    b.BackgroundTransparency = 0.15
+    b.Activated:Connect(function()
+        callback(b)
+    end)
+    return b
+end
+
+local function toggle(name, initial, callback)
+    local state = initial
+    local b = action(name .. (state and " | ON" or " | OFF"),
+        function(btn)
+            state = not state
+            btn.Text = name .. (state and " | ON" or " | OFF")
+            btn.BackgroundColor3 = state and red or black
+            callback(state)
+        end)
+    b.BackgroundColor3 = state and red or black
+end
+
+local pages = {}
+
+pages.Player = function()
+    toggle("Fly",fly,function(v)
+        fly = v
+        vertical = 0
+    end)
+
+    action("Fly UP",function()
+        vertical = 1
+    end)
+
+    action("Fly DOWN",function()
+        vertical = -1
+    end)
+
+    action("Hover",function()
+        vertical = 0
+    end)
+
+    action("Speed +",function(b)
+        speed = math.min(speed+10,200)
+        b.Text = "Speed + | "..speed
+    end)
+
+    action("Speed -",function(b)
+        speed = math.max(speed-10,10)
+        b.Text = "Speed - | "..speed
+    end)
+
+    toggle("Infinite Jump",jump,function(v)
+        jump = v
+    end)
+end
+
+pages.Visuals = function()
+    toggle("Anime Background",bg.Visible,function(v)
+        bg.Visible = v
+    end)
+
+    action("Background Opacity +",function()
+        bg.ImageTransparency =
+            math.max(0,bg.ImageTransparency-0.1)
+    end)
+
+    action("Background Opacity -",function()
+        bg.ImageTransparency =
+            math.min(1,bg.ImageTransparency+0.1)
+    end)
+end
+
+pages.Interface = function()
+    action("Large Menu",function()
+        main.Size = UDim2.fromScale(0.9,0.85)
+        main.Position = UDim2.fromScale(0.05,0.075)
+    end)
+
+    action("Small Menu",function()
+        main.Size = UDim2.fromScale(0.65,0.65)
+        main.Position = UDim2.fromScale(0.175,0.175)
+    end)
+
+    action("Hide Menu",function()
+        main.Visible = false
+    end)
+end
+
+pages.Settings = function()
+    action("Reset Settings",function()
+        fly = false
+        jump = false
+        speed = 60
+        vertical = 0
+        bg.Visible = true
+        bg.ImageTransparency = 0.55
+    end)
+end
+
+pages.Combat = function()
+    action("Training Mode",function(b)
+        b.Text = "Training tools not installed"
+    end)
+end
+
+pages.Server = function()
+    action("unfe Hub V1.0",function() end)
+    action("Close Hub",function()
+        fly = false
+        jump = false
+        gui:Destroy()
+    end)
+end
+
+local function show(name)
+    for _,v in pairs(content:GetChildren()) do
+        if v:IsA("TextButton") then
+            v:Destroy()
+        end
+    end
+    search.Text = ""
+    pages[name]()
+end
+
+local tabs = {
+    "Player","Combat","Visuals",
+    "Settings","Interface","Server"
+}
+
+for i,name in ipairs(tabs) do
+    local b = button(side,name,
+        UDim2.new(1,-8,0.14,0),
+        UDim2.new(0,4,(i-1)*0.16,4))
+
+    b.Activated:Connect(function()
+        show(name)
+    end)
+end
+
+search:GetPropertyChangedSignal("Text"):Connect(function()
+    for _,v in pairs(content:GetChildren()) do
+        if v:IsA("TextButton") then
+            v.Visible = string.find(
+                string.lower(v.Text),
+                string.lower(search.Text),
+                1,true
+            ) ~= nil
+        end
+    end
+end)
+
+local flightConnection
+flightConnection = run.Heartbeat:Connect(function()
+    if not gui.Parent then
+        flightConnection:Disconnect()
+        return
+    end
+
     local c = p.Character
     local r = c and c:FindFirstChild("HumanoidRootPart")
     local h = c and c:FindFirstChildOfClass("Humanoid")
+
     if fly and r and h then
         r.AssemblyLinearVelocity =
-            h.MoveDirection * 60 + Vector3.new(0,y*60,0)
+            h.MoveDirection * speed +
+            Vector3.new(0,vertical*speed,0)
     end
 end)
+
+local jumpConnection
+jumpConnection = game:GetService("UserInputService")
+    .JumpRequest:Connect(function()
+        if not gui.Parent then
+            jumpConnection:Disconnect()
+            return
+        end
+        local c = p.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        if jump and h then
+            h:ChangeState(Enum.HumanoidStateType.Jumping)
+        end
+    end)
+
+show("Player")
