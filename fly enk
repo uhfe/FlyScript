@@ -315,3 +315,48 @@ jumpConnection = game:GetService("UserInputService")
     end)
 
 show("Player")
+local UIS = game:GetService("UserInputService")
+
+local function draggable(handle, target)
+    handle.Active = true
+    local start, position, active
+
+    handle.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.Touch
+        or i.UserInputType == Enum.UserInputType.MouseButton1 then
+            active = i
+            start = i.Position
+            position = target.Position
+        end
+    end)
+
+    UIS.InputChanged:Connect(function(i)
+        if active and (i == active or
+        (active.UserInputType == Enum.UserInputType.MouseButton1
+        and i.UserInputType == Enum.UserInputType.MouseMovement)) then
+            local d = i.Position - start
+            target.Position = position + UDim2.fromOffset(d.X,d.Y)
+        end
+    end)
+
+    UIS.InputEnded:Connect(function(i)
+        if i == active then active = nil end
+    end)
+end
+
+local header = main:FindFirstChildOfClass("TextLabel")
+if header then draggable(header, main) end
+draggable(open, open)
+
+side.BackgroundColor3 = Color3.fromRGB(25,10,15)
+gui.DisplayOrder = 100
+
+for _,v in ipairs(gui:GetDescendants()) do
+    if v:IsA("TextButton") then
+        local stroke = Instance.new("UIStroke",v)
+        stroke.Color = Color3.fromRGB(150,15,30)
+        stroke.Transparency = 0.3
+        stroke.Thickness = 1
+        stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    end
+end
