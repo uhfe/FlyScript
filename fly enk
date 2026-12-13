@@ -4,7 +4,762 @@
 
 local P = game:GetService("Players").LocalPlayer
 local U = game:GetService("UserInputService")
-local R = game:GetService("RunService")
+local R = game:
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local IMAGE = "rbxassetid://74512753359866"
+
+local RED = Color3.fromRGB(230, 20, 55)
+local DARK = Color3.fromRGB(12, 12, 17)
+local WHITE = Color3.fromRGB(245, 245, 245)
+local GRAY = Color3.fromRGB(155, 155, 165)
+
+local flying = false
+local flySpeed = 50
+local walkSpeed = 16
+local jumpPower = 50
+local vertical = 0
+
+local attachment, velocity, orientation
+
+local pg = player:WaitForChild("PlayerGui")
+
+local old = pg:FindFirstChild("euzica")
+if old then old:Destroy() end
+
+local function make(class, parent, properties)
+    local obj = Instance.new(class)
+    for k, v in pairs(properties or {}) do
+        obj[k] = v
+    end
+    obj.Parent = parent
+    return obj
+end
+
+local function round(obj, radius)
+    make("UICorner", obj, {
+        CornerRadius = UDim.new(0, radius)
+    })
+end
+
+local function stroke(obj, color)
+    make("UIStroke", obj, {
+        Color = color or RED,
+        Thickness = 1.2,
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        Transparency = 0.15
+    })
+end
+
+local function gradient(obj, a, b)
+    make("UIGradient", obj, {
+        Color = ColorSequence.new(a, b),
+        Rotation = 45
+    })
+end
+
+local function animate(obj, props)
+    TweenService:Create(
+        obj,
+        TweenInfo.new(0.2, Enum.EasingStyle.Quint),
+        props
+    ):Play()
+end
+
+local gui = make("ScreenGui", pg, {
+    Name = "euzica",
+    ResetOnSpawn = false,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+})
+
+local main = make("Frame", gui, {
+    Size = UDim2.fromOffset(470, 320),
+    AnchorPoint = Vector2.new(0.5, 0.5),
+    Position = UDim2.fromScale(0.5, 0.5),
+    BackgroundColor3 = Color3.new(1, 1, 1),
+    ClipsDescendants = true
+})
+
+round(main, 15)
+stroke(main)
+
+gradient(main,
+    Color3.fromRGB(45, 5, 15),
+    Color3.fromRGB(8, 8, 12)
+)
+
+local scale = make("UIScale", main, {})
+
+local function resize()
+    local camera = workspace.CurrentCamera
+    if camera then
+        local v = camera.ViewportSize
+        scale.Scale = math.min(
+            1, (v.X - 30) / 470,
+            (v.Y - 100) / 320
+        )
+    end
+end
+
+resize()
+workspace.CurrentCamera:GetPropertyChangedSignal(
+    "ViewportSize"
+):Connect(resize)
+
+local bg = make("ImageLabel", main, {
+    Size = UDim2.fromScale(1, 1),
+    BackgroundTransparency = 1,
+    Image = IMAGE,
+    ScaleType = Enum.ScaleType.Crop,
+    ImageTransparency = 0.15
+})
+
+local shade = make("Frame", main, {
+    Size = UDim2.fromScale(1, 1),
+    BackgroundColor3 = DARK,
+    BackgroundTransparency = 0.82
+})
+
+local function label(parent, text, size, pos, fontSize, color)
+    return make("TextLabel", parent, {
+        Size = size,
+        Position = pos,
+        BackgroundTransparency = 1,
+        Text = text,
+        TextColor3 = color or WHITE,
+        Font = Enum.Font.GothamBold,
+        TextSize = fontSize,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
+end
+
+local header = label(main, "euzica",
+    UDim2.new(1, -65, 0, 35),
+    UDim2.fromOffset(16, 3), 26, RED)
+
+header.Active = true
+
+label(main, "PERSONAL CONTROL PANEL",
+    UDim2.fromOffset(250, 15),
+    UDim2.fromOffset(17, 35), 9, GRAY)
+
+local function button(parent, text, size, pos)
+    local b = make("TextButton", parent, {
+        Size = size,
+        Position = pos,
+        BackgroundColor3 = DARK,
+        BackgroundTransparency = 0.1,
+        Text = text,
+        TextColor3 = WHITE,
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        AutoButtonColor = false
+    })
+    round(b, 8)
+    return b
+end
+
+local close = button(main, "X",
+    UDim2.fromOffset(32, 32),
+    UDim2.new(1, -42, 0, 10))
+
+local logo = make("ImageButton", gui, {
+    Size = UDim2.fromOffset(62, 62),
+    Position = UDim2.new(0.5, -31, 0, 12),
+    BackgroundColor3 = DARK,
+    Image = IMAGE,
+    ScaleType = Enum.ScaleType.Crop
+})
+
+round(logo, 18)
+stroke(logo)
+
+local fallback = label(logo, "euzica",
+    UDim2.fromScale(1, 1),
+    UDim2.fromOffset(0, 0), 13, RED)
+
+fallback.TextXAlignment = Enum.TextXAlignment.Center
+
+local function updateLogo()
+    fallback.Visible = not logo.IsLoaded
+end
+
+logo:GetPropertyChangedSignal("IsLoaded"):Connect(updateLogo)
+updateLogo()
+
+close.Activated:Connect(function()
+    main.Visible = false
+    logo.Visible = true
+end)
+
+local function drag(handle, target, onTap)
+    local active, start, position
+    local moved = false
+
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.Touch
+        and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+            return
+        end
+
+        active = input
+        start = input.Position
+        position = target.Position
+        moved = false
+
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                active = nil
+                if not moved and onTap then
+                    onTap()
+                end
+            end
+        end)
+    end)
+
+    UIS.InputChanged:Connect(function(input)
+        if not active then return end
+
+        if input == active or
+        (active.UserInputType == Enum.UserInputType.MouseButton1
+        and input.UserInputType == Enum.UserInputType.MouseMovement) then
+
+            local delta = input.Position - start
+
+            if delta.Magnitude > 5 then
+                moved = true
+            end
+
+            if moved then
+                target.Position = UDim2.new(
+                    position.X.Scale,
+                    position.X.Offset + delta.X,
+                    position.Y.Scale,
+                    position.Y.Offset + delta.Y
+                )
+            end
+        end
+    end)
+end
+
+drag(header, main)
+
+drag(logo, logo, function()
+    main.Visible = not main.Visible
+end)
+
+local sidebar = make("Frame", main, {
+    Size = UDim2.new(0, 118, 1, -65),
+    Position = UDim2.fromOffset(9, 56),
+    BackgroundColor3 = DARK,
+    BackgroundTransparency = 0.45
+})
+
+round(sidebar, 10)
+
+local search = make("TextBox", main, {
+    Size = UDim2.new(1, -145, 0, 34),
+    Position = UDim2.fromOffset(136, 56),
+    BackgroundColor3 = DARK,
+    BackgroundTransparency = 0.15,
+    PlaceholderText = "Search functions...",
+    PlaceholderColor3 = GRAY,
+    Text = "",
+    TextColor3 = WHITE,
+    Font = Enum.Font.Gotham,
+    TextSize = 13,
+    ClearTextOnFocus = false
+})
+
+round(search, 8)
+stroke(search, Color3.fromRGB(80, 25, 40))
+
+local pages = {}
+local tabs = {}
+local current = "Main"
+
+local names = {"Main", "Player", "Visuals", "Settings"}
+local icons = {"◆", "◉", "◇", "⚙"}
+
+local function selectTab(name)
+    current = name
+
+    for n, page in pairs(pages) do
+        page.Visible = n == name
+        animate(tabs[n], {
+            BackgroundColor3 = n == name and RED or DARK
+        })
+    end
+end
+
+for i, name in ipairs(names) do
+    local tab = button(sidebar,
+        icons[i] .. "  " .. name,
+        UDim2.new(1, -12, 0, 40),
+        UDim2.fromOffset(6, 7 + (i - 1) * 48))
+
+    tabs[name] = tab
+
+    local page = make("ScrollingFrame", main, {
+        Size = UDim2.new(1, -145, 1, -107),
+        Position = UDim2.fromOffset(136, 99),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = RED,
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        CanvasSize = UDim2.new(),
+        Visible = false
+    })
+
+    make("UIListLayout", page, {
+        Padding = UDim.new(0, 8),
+        SortOrder = Enum.SortOrder.LayoutOrder
+    })
+
+    pages[name] = page
+
+    tab.Activated:Connect(function()
+        search.Text = ""
+        selectTab(name)
+    end)
+end
+
+local function item(page, name, description)
+    local row = make("Frame", pages[page], {
+        Name = name,
+        Size = UDim2.new(1, -6, 0, 57),
+        BackgroundColor3 = DARK,
+        BackgroundTransparency = 0.48
+    })
+
+    round(row, 9)
+    stroke(row, Color3.fromRGB(65, 25, 38))
+
+    label(row, name,
+        UDim2.new(1, -85, 0, 23),
+        UDim2.fromOffset(11, 5), 14)
+
+    local desc = label(row, description,
+        UDim2.new(1, -90, 0, 25),
+        UDim2.fromOffset(11, 27), 10, GRAY)
+
+    desc.TextWrapped = true
+
+    return row
+end
+
+local function toggle(page, name, description, default, callback)
+    local row = item(page, name, description)
+    local enabled = default
+
+    local switch = button(row, "",
+        UDim2.fromOffset(48, 25),
+        UDim2.new(1, -59, 0.5, -12))
+
+    round(switch, 15)
+
+    local dot = make("Frame", switch, {
+        Size = UDim2.fromOffset(19, 19),
+        BackgroundColor3 = WHITE
+    })
+
+    round(dot, 12)
+
+    local function update()
+        animate(switch, {
+            BackgroundColor3 = enabled and RED
+                or Color3.fromRGB(55, 55, 65)
+        })
+
+        animate(dot, {
+            Position = enabled
+                and UDim2.fromOffset(26, 3)
+                or UDim2.fromOffset(3, 3)
+        })
+    end
+
+    switch.Activated:Connect(function()
+        enabled = not enabled
+        update()
+        callback(enabled)
+    end)
+
+    update()
+end
+
+local function numberBox(page, name, description, default, min, max, callback)
+    local row = item(page, name, description)
+
+    local box = make("TextBox", row, {
+        Size = UDim2.fromOffset(62, 30),
+        Position = UDim2.new(1, -73, 0.5, -15),
+        BackgroundColor3 = Color3.fromRGB(40, 20, 30),
+        Text = tostring(default),
+        TextColor3 = WHITE,
+        Font = Enum.Font.GothamBold,
+        TextSize = 14,
+        ClearTextOnFocus = false
+    })
+
+    round(box, 7)
+    stroke(box, RED)
+
+    box.FocusLost:Connect(function()
+        local value = math.clamp(
+            tonumber(box.Text) or default,
+            min, max
+        )
+        box.Text = tostring(value)
+        callback(value)
+    end)
+end
+
+local function getCharacter()
+    local char = player.Character
+    if not char then return end
+
+    return char:FindFirstChildOfClass("Humanoid"),
+        char:FindFirstChild("HumanoidRootPart")
+end
+
+local controls = make("Frame", gui, {
+    Size = UDim2.fromOffset(150, 244),
+    Position = UDim2.new(1, -170, 0.12, 0),
+    BackgroundColor3 = DARK,
+    BackgroundTransparency = 0.15,
+    Visible = false
+})
+round(controls, 15)
+stroke(controls)
+local flightBg = make("ImageLabel", controls, {Size = UDim2.fromScale(1,1), BackgroundTransparency = 1, Image = IMAGE, ScaleType = Enum.ScaleType.Crop, ImageTransparency = 0.25})
+round(flightBg,15)
+local grip = button(controls, "euzica  /  DRAG", UDim2.fromOffset(138,30), UDim2.fromOffset(6,6))
+drag(grip, controls)
+local flightScale = make("UIScale",controls,{})
+local up = button(controls, "▲ ASCEND",
+    UDim2.fromOffset(138, 45),
+    UDim2.fromOffset(6, 42))
+
+local down = button(controls, "▼ DESCEND",
+    UDim2.fromOffset(138, 45),
+    UDim2.fromOffset(6, 158))
+
+stroke(up)
+stroke(down)
+local speedLabel = label(controls, "50 STUDS / SEC", UDim2.fromOffset(138,30), UDim2.fromOffset(6,92),16,WHITE)
+speedLabel.TextXAlignment = Enum.TextXAlignment.Center
+local minus = button(controls,"-",UDim2.fromOffset(65,28),UDim2.fromOffset(6,124))
+local plus = button(controls,"+",UDim2.fromOffset(65,28),UDim2.fromOffset(79,124))
+local hoverLock = false
+local hover = button(controls,"HOVER LOCK",UDim2.fromOffset(138,28),UDim2.fromOffset(6,209))
+hover.Activated:Connect(function()
+    hoverLock = not hoverLock
+    hover.Text = hoverLock and "HOVER: ON" or "HOVER LOCK"
+end)
+local function setSpeed(value)
+    flySpeed = math.clamp(value,1,200)
+    speedLabel.Text = tostring(flySpeed).." STUDS / SEC"
+end
+minus.Activated:Connect(function() setSpeed(flySpeed-5) end)
+plus.Activated:Connect(function() setSpeed(flySpeed+5) end)
+
+local function hold(btn, direction)
+    btn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch
+        or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            vertical = direction
+            hoverLock = false
+            hover.Text = "HOVER LOCK"
+
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    vertical = 0
+                end
+            end)
+        end
+    end)
+end
+
+hold(up, 1)
+hold(down, -1)
+
+local function clearFlight()
+    if velocity then velocity:Destroy() end
+    if orientation then orientation:Destroy() end
+    if attachment then attachment:Destroy() end
+
+    velocity = nil
+    orientation = nil
+    attachment = nil
+end
+
+local function startFlight()
+    clearFlight()
+
+    local h, root = getCharacter()
+    if not h or not root then return end
+
+    h.AutoRotate = false
+    root.AssemblyAngularVelocity = Vector3.zero
+
+    attachment = make("Attachment", root, {
+        Name = "euzicaFlightAttachment"
+    })
+
+    velocity = make("LinearVelocity", root, {
+        Attachment0 = attachment,
+        RelativeTo = Enum.ActuatorRelativeTo.World,
+        VelocityConstraintMode = Enum.VelocityConstraintMode.Vector,
+        VectorVelocity = Vector3.zero,
+        ForceLimitsEnabled = false
+    })
+
+    orientation = make("AlignOrientation", root, {
+        Attachment0 = attachment,
+        Mode = Enum.OrientationAlignmentMode.OneAttachment,
+        RigidityEnabled = true,
+        Responsiveness = 100,
+        MaxTorque = math.huge
+    })
+
+    local look = root.CFrame.LookVector
+    local flat = Vector3.new(look.X, 0, look.Z)
+
+    if flat.Magnitude < 0.01 then
+        flat = Vector3.new(0, 0, -1)
+    end
+
+    orientation.CFrame = CFrame.lookAt(Vector3.zero, flat)
+end
+
+local function stopFlight()
+    clearFlight()
+
+    local h, root = getCharacter()
+
+    if h then
+        h.AutoRotate = true
+        h.PlatformStand = false
+    end
+
+    if root then
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+    end
+end
+
+toggle("Main", "Fly",
+    "Stable flight and air suspension",
+    false, function(value)
+        flying = value
+        vertical = 0
+        controls.Visible = value
+
+        if value then
+            startFlight()
+        else
+            stopFlight()
+        end
+    end)
+
+numberBox("Main", "Fly Speed",
+    "Adjust flight movement speed",
+    50, 1, 200, function(value)
+        setSpeed(value)
+    end)
+
+numberBox("Player", "Walk Speed",
+    "Adjust character walking speed",
+    16, 0, 100, function(value)
+        walkSpeed = value
+        local h = getCharacter()
+        if h then h.WalkSpeed = value end
+    end)
+
+numberBox("Player", "Jump Power",
+    "Adjust character jump strength",
+    50, 0, 150, function(value)
+        jumpPower = value
+        local h = getCharacter()
+
+        if h then
+            h.UseJumpPower = true
+            h.JumpPower = value
+        end
+    end)
+
+RunService.Heartbeat:Connect(function(dt)
+    if not flying then return end
+
+    local h, root = getCharacter()
+
+    if not h or not root
+    or not velocity or not orientation then
+        return
+    end
+
+    local y = vertical
+
+    if not UIS:GetFocusedTextBox() then
+        if UIS:IsKeyDown(Enum.KeyCode.Space) then
+            y = 1
+        elseif UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
+            y = -1
+        end
+    end
+
+    local movement = h.MoveDirection
+    local direction = Vector3.new(
+        movement.X, y, movement.Z
+    )
+
+    if direction.Magnitude > 1 then
+        direction = direction.Unit
+    end
+
+    if hoverLock then direction = Vector3.zero end
+    local target = direction * flySpeed
+
+    if direction.Magnitude < 0.01 then
+        velocity.VectorVelocity = Vector3.zero
+    else
+        velocity.VectorVelocity =
+            velocity.VectorVelocity:Lerp(
+                target,
+                math.clamp(dt * 12, 0, 1)
+            )
+    end
+
+    local flat = Vector3.new(
+        movement.X, 0, movement.Z
+    )
+
+    if flat.Magnitude > 0.05 then
+        orientation.CFrame =
+            CFrame.lookAt(Vector3.zero, flat.Unit)
+    end
+
+    root.AssemblyAngularVelocity = Vector3.zero
+end)
+
+toggle("Visuals", "Anime Background",
+    "Show Rize artwork",
+    true, function(value)
+        bg.Visible = value
+        flightBg.Visible = value
+    end)
+
+local statusRow = item("Visuals",
+    "Image Status", "Artwork loading status")
+
+local status = label(statusRow, "Checking",
+    UDim2.fromOffset(75, 30),
+    UDim2.new(1, -80, 0.5, -15),
+    10, GRAY)
+
+status.TextXAlignment = Enum.TextXAlignment.Center
+
+local function imageStatus()
+    if bg.IsLoaded then
+        status.Text = "Loaded"
+        status.TextColor3 = Color3.fromRGB(70, 230, 130)
+    else
+        status.Text = "Not Loaded"
+        status.TextColor3 = RED
+    end
+end
+
+bg:GetPropertyChangedSignal("IsLoaded"):Connect(imageStatus)
+task.delay(15, imageStatus)
+
+toggle("Settings", "Floating Logo",
+    "Show the floating euzica icon",
+    true, function(value)
+        logo.Visible = value
+    end)
+
+toggle("Settings", "Dark Overlay",
+    "Improve text readability",
+    true, function(value)
+        animate(shade, {
+            BackgroundTransparency = value and 0.82 or 1
+        })
+    end)
+
+search:GetPropertyChangedSignal("Text"):Connect(function()
+    local query = string.lower(search.Text)
+
+    for _, page in pairs(pages) do
+        for _, row in ipairs(page:GetChildren()) do
+            if row:IsA("Frame") then
+                row.Visible = query == ""
+                    or string.find(
+                        string.lower(row.Name),
+                        query, 1, true
+                    ) ~= nil
+            end
+        end
+    end
+end)
+
+UIS.InputBegan:Connect(function(input, processed)
+    if processed then return end
+
+    if input.KeyCode == Enum.KeyCode.RightShift then
+        main.Visible = not main.Visible
+    end
+end)
+
+player.CharacterAdded:Connect(function(char)
+    local h = char:WaitForChild("Humanoid")
+    char:WaitForChild("HumanoidRootPart")
+
+    h.WalkSpeed = walkSpeed
+    h.UseJumpPower = true
+    h.JumpPower = jumpPower
+
+    if flying then
+        startFlight()
+    end
+end)
+
+local noclip = false
+local collisions = {}
+local function restoreCollisions()
+    for part, value in pairs(collisions) do
+        if part.Parent then part.CanCollide = value end
+    end
+    table.clear(collisions)
+end
+toggle("Main", "No Clip", "Disable character collisions", false, function(value)
+    noclip = value
+    if not value then restoreCollisions() end
+end)
+RunService.Stepped:Connect(function()
+    if not noclip or not player.Character then return end
+    for _, part in ipairs(player.Character:GetDescendants()) do
+        if part:IsA("BasePart") then
+            if collisions[part] == nil then collisions[part] = part.CanCollide end
+            part.CanCollide = false
+        end
+    end
+end)
+player.CharacterRemoving:Connect(restoreCollisions)
+numberBox("Settings", "Image Transparency", "Adjust artwork visibility", 15, 0, 100, function(value)
+    bg.ImageTransparency = value/100
+    flightBg.ImageTransparency = value/100
+    logo.ImageTransparency = value/100
+end)
+numberBox("Settings", "Flight Panel Size", "Adjust control panel size (%)", 100, 60, 120, function(value)
+    flightScale.Scale = value/100
+end)
+selectTab("Main")
+("RunService")
 local T = game:GetService("TweenService")
 
 local image = "rbxassetid://74512753359866"
