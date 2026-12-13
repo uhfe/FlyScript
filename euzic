@@ -1,242 +1,11 @@
--- euzica | Instalador único para Roblox Studio
--- Pega el archivo completo en la Barra de comandos con la prueba detenida.
-local RunService = game:GetService("RunService")
-assert(RunService:IsStudio() and not RunService:IsRunning(),
-    "euzica: abre la Barra de comandos de Studio con Play detenido.")
-
-local serverSource = [==[
--- Roblox Studio: Script en ServerScriptService.
-local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local PhysicsService = game:GetService("PhysicsService")
-local Storage = game:GetService("ReplicatedStorage")
-
--- En una experiencia de grupo, añade los UserId autorizados aquí.
-local approved = {}
-local function allowed(player)
-    return RunService:IsStudio() or approved[player.UserId] == true
-        or (game.CreatorType == Enum.CreatorType.User and game.CreatorId == player.UserId)
-end
-
-local collisionGroup = "EuzicaPhase"
-if not PhysicsService:IsCollisionGroupRegistered(collisionGroup) then
-    PhysicsService:RegisterCollisionGroup(collisionGroup)
-end
-local function updateCollisionRules()
-    for _, group in ipairs(PhysicsService:GetRegisteredCollisionGroups()) do
-        PhysicsService:CollisionGroupSetCollidable(collisionGroup, group.name, false)
-    end
-end
-updateCollisionRules()
-
-local controls = Instance.new("RemoteEvent")
-controls.Name = "EuzicaStudioControls"
-local states = {}
-
-local function bound(value, low, high)
-    if type(value) == "number" and value == value and math.abs(value) < math.huge then
-        return math.clamp(value, low, high)
-    end
-end
-
-local function stopFlight(state)
-    local flight = state.flight
-    if not flight then return end
-    state.flight = nil
-    flight.orientation:Destroy()
-    flight.velocity:Destroy()
-    flight.attachment:Destroy()
-    if flight.humanoid.Parent then flight.humanoid.AutoRotate = flight.autoRotate end
-    if flight.root.Parent and not flight.root.Anchored then
-        flight.root.AssemblyLinearVelocity = Vector3.zero
-        flight.root.AssemblyAngularVelocity = Vector3.zero
-    end
-end
-
-local function startFlight(state, humanoid, root)
-    local attachment = Instance.new("Attachment")
-    attachment.Name = "EuzicaAttachment"
-    attachment.Parent = root
-
-    local velocity = Instance.new("LinearVelocity")
-    velocity.Attachment0 = attachment
-    velocity.RelativeTo = Enum.ActuatorRelativeTo.World
-    velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
-    velocity.MaxForce = root.AssemblyMass * (workspace.Gravity + 1000)
-    velocity.VectorVelocity = Vector3.zero
-    velocity.Parent = root
-
-    local orientation = Instance.new("AlignOrientation")
-    local look = root.CFrame.LookVector
-    local flat = Vector3.new(look.X, 0, look.Z)
-    orientation.Attachment0 = attachment
-    orientation.Mode = Enum.OrientationAlignmentMode.OneAttachment
-    orientation.RigidityEnabled = true
-    orientation.CFrame = CFrame.lookAt(Vector3.zero, flat.Magnitude > 0.01 and flat or Vector3.new(0, 0, -1))
-    orientation.Parent = root
-    root.AssemblyAngularVelocity = Vector3.zero
-
-    state.flight = {
-        attachment = attachment, velocity = velocity, orientation = orientation,
-        humanoid = humanoid, root = root, autoRotate = humanoid.AutoRotate,
-        direction = Vector3.zero, updated = time(), speed = 50,
-    }
-    humanoid.AutoRotate = false
-end
-
-local function stopPhase(state)
-    if state.phaseAdded then state.phaseAdded:Disconnect() end
-    if state.phaseRemoving then state.phaseRemoving:Disconnect() end
-    state.phaseAdded, state.phaseRemoving = nil, nil
-    for part, group in pairs(state.groups) do
-        if part.Parent and part.CollisionGroup == collisionGroup then
-            part.CollisionGroup = PhysicsService:IsCollisionGroupRegistered(group) and group or "Default"
-        end
-    end
-    table.clear(state.groups)
-end
-
-local function startPhase(state, character)
-    updateCollisionRules()
-    local function add(part)
-        if part:IsA("BasePart") and state.groups[part] == nil then
-            state.groups[part] = part.CollisionGroup
-            part.CollisionGroup = collisionGroup
-        end
-    end
-    state.phaseAdded = character.DescendantAdded:Connect(add)
-    state.phaseRemoving = character.DescendantRemoving:Connect(function(part)
-        local original = state.groups[part]
-        if original and part.CollisionGroup == collisionGroup then
-            part.CollisionGroup = PhysicsService:IsCollisionGroupRegistered(original) and original or "Default"
-        end
-        state.groups[part] = nil
-    end)
-    for _, part in ipairs(character:GetDescendants()) do add(part) end
-end
-
-local function cleanup(player, state)
-    stopFlight(state)
-    stopPhase(state)
-    player:SetAttribute("EuzicaFlying", false)
-    player:SetAttribute("EuzicaPhase", false)
-end
-
-local function register(player)
-    if states[player] then return end
-    local state = {groups = {}, nextInput = 0, nextCommand = {}}
-    states[player] = state
-    player:SetAttribute("EuzicaAuthorized", allowed(player))
-    player.CharacterRemoving:Connect(function() cleanup(player, state) end)
-end
-
-Players.PlayerAdded:Connect(register)
-Players.PlayerRemoving:Connect(function(player)
-    local state = states[player]
-    if state then cleanup(player, state) end
-    states[player] = nil
-end)
-for _, player in ipairs(Players:GetPlayers()) do register(player) end
-
-controls.OnServerEvent:Connect(function(player, action, character, value, speed)
-    local state = states[player]
-    if not state or not allowed(player) or type(action) ~= "string"
-        or not character or character ~= player.Character then return end
-
-    if action == "move" then
-        local flight = state.flight
-        local now = time()
-        if not flight or now < state.nextInput or typeof(value) ~= "Vector3" then return end
-        state.nextInput = now + 0.035
-        local x, y, z = bound(value.X, -1, 1), bound(value.Y, -1, 1), bound(value.Z, -1, 1)
-        local speedValue = bound(speed, 1, 200)
-        if not x or not y or not z or not speedValue then return end
-        local direction = Vector3.new(x, y, z)
-        flight.direction = direction / math.max(1, direction.Magnitude)
-        flight.speed, flight.updated = speedValue, now
-        return
-    end
-
-    if action ~= "fly" and action ~= "phase" and action ~= "walk" and action ~= "jump" then return end
-    local now = time()
-    if now < (state.nextCommand[action] or 0) then return end
-    state.nextCommand[action] = now + 0.09
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-    local root = character:FindFirstChild("HumanoidRootPart")
-    if not humanoid or not root or not root:IsA("BasePart") or humanoid.Health <= 0 then return end
-
-    if action == "fly" and type(value) == "boolean" then
-        if value and not state.flight and not root.Anchored and not humanoid.SeatPart then
-            startFlight(state, humanoid, root)
-        elseif not value then
-            stopFlight(state)
-        end
-        player:SetAttribute("EuzicaFlying", state.flight ~= nil)
-    elseif action == "phase" and type(value) == "boolean" then
-        if value and not state.phaseAdded and not humanoid.SeatPart then
-            startPhase(state, character)
-        elseif not value then
-            stopPhase(state)
-        end
-        player:SetAttribute("EuzicaPhase", state.phaseAdded ~= nil)
-    elseif action == "walk" then
-        local amount = bound(value, 0, 100)
-        if amount then humanoid.WalkSpeed = amount end
-    elseif action == "jump" then
-        local amount = bound(value, 0, 150)
-        if amount then
-            humanoid.UseJumpPower = true
-            humanoid.JumpPower = amount
-        end
-    end
-end)
-
-RunService.Heartbeat:Connect(function(dt)
-    local now = time()
-    for player, state in pairs(states) do
-        local flight = state.flight
-        if flight then
-            if not flight.root.Parent or flight.humanoid.Health <= 0
-                or flight.humanoid.SeatPart or flight.root.Anchored then
-                stopFlight(state)
-                player:SetAttribute("EuzicaFlying", false)
-            else
-                local direction = now - flight.updated <= 0.45 and flight.direction or Vector3.zero
-                local goal = direction * flight.speed
-                flight.velocity.VectorVelocity = direction.Magnitude < 0.01 and Vector3.zero
-                    or flight.velocity.VectorVelocity:Lerp(goal, math.clamp(dt * 12, 0, 1))
-                local flat = Vector3.new(direction.X, 0, direction.Z)
-                if flat.Magnitude > 0.05 then
-                    flight.orientation.CFrame = CFrame.lookAt(Vector3.zero, flat)
-                end
-            end
-        end
-    end
-end)
-
-controls.Parent = Storage
-]==]
-local clientSource = [==[
-local Players = game:GetService("Players")
+-- euzica | Vista previa visual independiente.
+-- Roblox Studio: LocalScript en StarterPlayer > StarterPlayerScripts.
 local UIS = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-
-local player = Players.LocalPlayer
-local Storage = game:GetService("ReplicatedStorage")
 local ContentProvider = game:GetService("ContentProvider")
-local controller = Storage:WaitForChild("EuzicaStudioControls", 12)
-if not controller or not controller:IsA("RemoteEvent") then
-    warn("euzica: coloca euzica_server en ServerScriptService y usa Play.")
-    return
-end
-local deadline = time() + 5
-while player:GetAttribute("EuzicaAuthorized") == nil and time() < deadline do task.wait() end
-if player:GetAttribute("EuzicaAuthorized") ~= true then return end
+local player = game:GetService("Players").LocalPlayer
+if not player then return end
 
-local function send(action, value, extra)
-    if player.Character then controller:FireServer(action, player.Character, value, extra) end
-end
 local IMAGE = "rbxassetid://74512753359866"
 
 local RED = Color3.fromRGB(230, 20, 55)
@@ -244,14 +13,11 @@ local DARK = Color3.fromRGB(12, 12, 17)
 local WHITE = Color3.fromRGB(245, 245, 245)
 local GRAY = Color3.fromRGB(155, 155, 165)
 
-local flying = false
 local flySpeed = 50
-local walkSpeed, jumpPower
-local requestedFly, requestedPhase = false, false
 
 local pg = player:WaitForChild("PlayerGui")
 
-local old = pg:FindFirstChild("euzica")
+local old = pg:FindFirstChild("EuzicaPreview")
 if old then old:Destroy() end
 
 local function make(class, parent, properties)
@@ -294,7 +60,7 @@ local function animate(obj, props)
 end
 
 local gui = make("ScreenGui", pg, {
-    Name = "euzica",
+    Name = "EuzicaPreview",
     ResetOnSpawn = false,
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 })
@@ -355,7 +121,7 @@ local header = label(main, "euzica",
 
 header.Active = true
 
-label(main, "PERSONAL CONTROL PANEL",
+label(main, "VISUAL PREVIEW",
     UDim2.fromOffset(250, 15),
     UDim2.fromOffset(17, 35), 9, GRAY)
 
@@ -643,14 +409,6 @@ local function numberBox(page, name, description, default, min, max, callback)
     end
 end
 
-local function getCharacter()
-    local char = player.Character
-    if not char then return end
-
-    return char:FindFirstChildOfClass("Humanoid"),
-        char:FindFirstChild("HumanoidRootPart")
-end
-
 local controls = make("Frame", gui, {
     Size = UDim2.fromOffset(150, 244),
     Position = UDim2.new(1, -10, 0.14, 0),
@@ -677,20 +435,22 @@ local down = button(controls, "▼ DESCEND",
 
 stroke(up)
 stroke(down)
-local speedLabel = label(controls, "50 STUDS / SEC", UDim2.fromOffset(138,30), UDim2.fromOffset(6,92),16,WHITE)
+local speedLabel = label(controls, "50 STUDS / SEC", UDim2.fromOffset(138,20), UDim2.fromOffset(6,92),14,WHITE)
 speedLabel.TextXAlignment = Enum.TextXAlignment.Center
+local directionLabel = label(controls, "READY", UDim2.fromOffset(138, 12), UDim2.fromOffset(6, 112), 10, GRAY)
+directionLabel.TextXAlignment = Enum.TextXAlignment.Center
 local minus = button(controls,"-",UDim2.fromOffset(65,28),UDim2.fromOffset(6,124))
 local plus = button(controls,"+",UDim2.fromOffset(65,28),UDim2.fromOffset(79,124))
-local hoverLock, releasedAfterLock = false, true
+local hoverLock = false
 local hover = button(controls, "HOVER LOCK", UDim2.fromOffset(138, 28), UDim2.fromOffset(6, 209))
 local held = {}
 local setSpeedBox
 
 local function setHover(value)
     hoverLock = value
-    releasedAfterLock = not value
     hover.Text = value and "HOVER: ON" or "HOVER LOCK"
     hover.BackgroundColor3 = value and RED or DARK
+    directionLabel.Text = value and "HOVER" or "READY"
 end
 
 hover.Activated:Connect(function() setHover(not hoverLock) end)
@@ -706,8 +466,9 @@ plus.Activated:Connect(function() setSpeed(flySpeed + 5) end)
 local function hold(btn, direction)
     btn.InputBegan:Connect(function(input)
         if not pointer(input) then return end
-        held[input] = {direction = direction, button = btn}
+        held[input] = btn
         setHover(false)
+        directionLabel.Text = direction > 0 and "ASCENDING" or "DESCENDING"
         animate(btn, {BackgroundColor3 = RED})
     end)
 end
@@ -718,98 +479,26 @@ UIS.InputEnded:Connect(function(input)
     local pressed = held[input]
     if pressed then
         held[input] = nil
-        animate(pressed.button, {BackgroundColor3 = DARK})
+        animate(pressed, {BackgroundColor3 = DARK})
+        if not hoverLock and next(held) == nil then directionLabel.Text = "READY" end
     end
 end)
 local function clearHeld()
     table.clear(held)
     up.BackgroundColor3 = DARK
     down.BackgroundColor3 = DARK
+    if not hoverLock then directionLabel.Text = "READY" end
 end
 UIS.WindowFocusReleased:Connect(clearHeld)
 
-local function reconcileFlight()
-    flying = player:GetAttribute("EuzicaFlying") == true
-    controls.Visible = flying
-    if not flying then
+toggle("Main", "Flight Panel", "Show the touch-control preview", false, function(value)
+    controls.Visible = value
+    if not value then
         clearHeld()
         setHover(false)
     end
-end
-
-local setFlySwitch
-setFlySwitch = toggle("Main", "Fly", "Stable flight and air suspension", false, function(value)
-    requestedFly = value
-    send("fly", value)
-    task.delay(0.55, function()
-        if player.Character and gui.Parent then
-            setFlySwitch(player:GetAttribute("EuzicaFlying") == true)
-        end
-    end)
 end)
-player:GetAttributeChangedSignal("EuzicaFlying"):Connect(function()
-    reconcileFlight()
-    setFlySwitch(flying)
-end)
-
-local setPhaseSwitch
-setPhaseSwitch = toggle("Main", "No Clip", "Toggle collisions in this experience", false, function(value)
-    requestedPhase = value
-    send("phase", value)
-    task.delay(0.55, function()
-        if player.Character and gui.Parent then
-            setPhaseSwitch(player:GetAttribute("EuzicaPhase") == true)
-        end
-    end)
-end)
-player:GetAttributeChangedSignal("EuzicaPhase"):Connect(function()
-    setPhaseSwitch(player:GetAttribute("EuzicaPhase") == true)
-end)
-
-setSpeedBox = numberBox("Main", "Fly Speed", "Adjust flight movement speed", 50, 1, 200, setSpeed)
-numberBox("Player", "Walk Speed", "Adjust walking speed", 16, 0, 100, function(value)
-    walkSpeed = value
-    send("walk", value)
-end)
-numberBox("Player", "Jump Power", "Adjust jump strength", 50, 0, 150, function(value)
-    jumpPower = value
-    send("jump", value)
-end)
-player.CharacterAdded:Connect(function(character)
-    if not character:WaitForChild("Humanoid", 10) or not character:WaitForChild("HumanoidRootPart", 10)
-        or player.Character ~= character then return end
-    if walkSpeed then send("walk", walkSpeed) end
-    if jumpPower then send("jump", jumpPower) end
-    if requestedPhase then send("phase", true) end
-    if requestedFly then send("fly", true) end
-end)
-
-local sinceInput = 0
-RunService.Heartbeat:Connect(function(dt)
-    if not flying then return end
-    sinceInput = sinceInput + dt
-    if sinceInput < 0.055 then return end
-    sinceInput = 0
-    local humanoid = getCharacter()
-    if not humanoid then return end
-
-    local vertical = 0
-    for _, input in pairs(held) do vertical = vertical + input.direction end
-    if not UIS:GetFocusedTextBox() then
-        if UIS:IsKeyDown(Enum.KeyCode.Space) then vertical = vertical + 1 end
-        if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then vertical = vertical - 1 end
-    end
-    local move = humanoid.MoveDirection
-    local direction = Vector3.new(move.X, math.clamp(vertical, -1, 1), move.Z)
-    if hoverLock then
-        if direction.Magnitude < 0.05 then
-            releasedAfterLock = true
-        elseif releasedAfterLock then
-            setHover(false)
-        end
-    end
-    send("move", hoverLock and Vector3.zero or direction, flySpeed)
-end)
+setSpeedBox = numberBox("Main", "Speed Display", "Adjust the preview speed readout", 50, 1, 200, setSpeed)
 
 local panelPercent = 70
 local function resize()
@@ -829,97 +518,19 @@ local function resize()
 end
 surface:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
 task.defer(resize)
-reconcileFlight()
-setFlySwitch(flying)
-setPhaseSwitch(player:GetAttribute("EuzicaPhase") == true)
-
-local markersEnabled = false
 local markerColor = Color3.fromRGB(255, 48, 79)
-local markers = {}
-local markerFolder = make("Folder", workspace, {Name = "EuzicaLocalMarkers"})
-gui.Destroying:Connect(function() markerFolder:Destroy() end)
+local markerRow = item("Player", "Marker Sample", "Example name and distance")
+local marker = label(markerRow, "Sample · 50 studs",
+    UDim2.fromOffset(116, 25), UDim2.new(1, -122, 0.5, -12), 12, markerColor)
+marker.TextXAlignment = Enum.TextXAlignment.Center
+local markerBorder = make("UIStroke", marker, {
+    Color = markerColor,
+    Thickness = 1,
+    ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+})
+round(marker, 7)
 
-local function removeMarker(other)
-    local marker = markers[other]
-    if not marker then return end
-    marker.highlight:Destroy()
-    marker.tag:Destroy()
-    markers[other] = nil
-end
-
-local function clearMarkers()
-    for other in pairs(markers) do removeMarker(other) end
-end
-
-local function createMarker(other, character, head)
-    local highlight = make("Highlight", markerFolder, {
-        Adornee = character,
-        DepthMode = Enum.HighlightDepthMode.Occluded,
-        FillTransparency = 1,
-        OutlineColor = markerColor,
-    })
-    local tag = make("BillboardGui", gui, {
-        Adornee = head,
-        AlwaysOnTop = false,
-        Size = UDim2.fromOffset(156, 24),
-        StudsOffsetWorldSpace = Vector3.new(0, 2.7, 0),
-        MaxDistance = 350,
-    })
-    local text = label(tag, "", UDim2.fromScale(1, 1), UDim2.fromOffset(0, 0), 13, markerColor)
-    text.TextXAlignment = Enum.TextXAlignment.Center
-    text.TextStrokeTransparency = 0.25
-    local marker = {highlight = highlight, tag = tag, text = text, head = head}
-    markers[other] = marker
-    return marker
-end
-
-local markerElapsed = 0
-local markerConnection
-markerConnection = RunService.Heartbeat:Connect(function(dt)
-    if not gui.Parent then
-        markerConnection:Disconnect()
-        return
-    end
-    if not markersEnabled then return end
-    markerElapsed = markerElapsed + dt
-    if markerElapsed < 0.15 then return end
-    markerElapsed = 0
-
-    local _, root = getCharacter()
-    if not root then
-        clearMarkers()
-        return
-    end
-    local seen = {}
-    for _, other in ipairs(Players:GetPlayers()) do
-        local character = other ~= player and other.Character
-        local head = character and character:FindFirstChild("Head")
-        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-        if head and head:IsA("BasePart") and humanoid and humanoid.Health > 0 then
-            local distance = (head.Position - root.Position).Magnitude
-            if distance <= 350 then
-                seen[other] = true
-                local marker = markers[other]
-                if marker and marker.head ~= head then
-                    removeMarker(other)
-                    marker = nil
-                end
-                marker = marker or createMarker(other, character, head)
-                marker.text.Text = string.format("%s · %d studs", other.DisplayName, math.floor(distance + 0.5))
-            end
-        end
-    end
-    for other in pairs(markers) do
-        if not seen[other] then removeMarker(other) end
-    end
-end)
-
-toggle("Player", "Player ESP", "Mark visible players in this experience", false, function(value)
-    markersEnabled = value
-    if not value then clearMarkers() end
-end)
-
-local colorRow = item("Player", "ESP Color", "Preset or RGB (0–255)")
+local colorRow = item("Player", "Marker Color", "Preset or RGB (0–255)")
 colorRow.Size = UDim2.new(1, -6, 0, 94)
 local rgb = make("TextBox", colorRow, {
     Size = UDim2.fromOffset(98, 30),
@@ -938,10 +549,8 @@ local function setMarkerColor(color)
     markerColor = color
     rgb.Text = string.format("%d, %d, %d",
         math.floor(color.R * 255 + 0.5), math.floor(color.G * 255 + 0.5), math.floor(color.B * 255 + 0.5))
-    for _, marker in pairs(markers) do
-        marker.highlight.OutlineColor = color
-        marker.text.TextColor3 = color
-    end
+    marker.TextColor3 = color
+    markerBorder.Color = color
     for _, swatch in ipairs(swatches) do
         swatch.Text = swatch.BackgroundColor3 == color and "✓" or ""
     end
@@ -1055,87 +664,3 @@ numberBox("Settings", "Flight Panel Size", "Adjust control panel size (%)", 70, 
     resize()
 end)
 selectTab("Main")
-]==]
-
-local serverContainer = game:GetService("ServerScriptService")
-local clientContainer = game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
-local function contains(source, part)
-    return string.find(source, part, 1, true) ~= nil
-end
-
-local function oldServer(source)
-    return contains(source, '"EuzicaStudioControls"') and contains(source, ".OnServerEvent:Connect")
-end
-
-local function oldClient(source)
-    return contains(source, 'Name = "euzica"') and contains(source, "Players.LocalPlayer")
-        and (contains(source, "EuzicaAuthorized") or contains(source, "74512753359866")
-            or contains(source, "8219182924"))
-end
-
-local function prepare(container, class, name, source, matches)
-    local current = container:FindFirstChild(name)
-    if current then
-        assert(current:IsA(class) and (current:GetAttribute("EuzicaInstalled") == true
-            or matches(current.Source)), "euzica: hay otro objeto llamado " .. name .. ".")
-    end
-
-    local previous = {}
-    for _, candidate in ipairs(container:GetChildren()) do
-        if candidate ~= current and candidate:IsA(class) and candidate.Enabled and matches(candidate.Source) then
-            table.insert(previous, candidate)
-        end
-    end
-
-    local instance = current or Instance.new(class)
-    if not current then
-        instance.Name = name
-        instance.Enabled = false
-    end
-    return {
-        current = current, instance = instance, container = container,
-        previous = previous, source = source,
-        originalSource = current and current.Source,
-        originalEnabled = current and current.Enabled,
-        originalAttribute = current and current:GetAttribute("EuzicaInstalled"),
-    }
-end
-
-local changes = {
-    prepare(serverContainer, "Script", "EuzicaServer", serverSource, oldServer),
-    prepare(clientContainer, "LocalScript", "EuzicaClient", clientSource, oldClient),
-}
-
-local touched = {}
-local disabled = {}
-local ok, problem = pcall(function()
-    for _, change in ipairs(changes) do
-        table.insert(touched, change)
-        change.instance.Source = change.source
-        change.instance:SetAttribute("EuzicaInstalled", true)
-    end
-    for _, change in ipairs(changes) do
-        for _, previous in ipairs(change.previous) do
-            previous.Enabled = false
-            table.insert(disabled, previous)
-        end
-        change.instance.Parent = change.container
-        change.instance.Enabled = true
-    end
-end)
-
-if not ok then
-    for _, previous in ipairs(disabled) do previous.Enabled = true end
-    for _, change in ipairs(touched) do
-        if change.current then
-            change.current.Source = change.originalSource
-            change.current.Enabled = change.originalEnabled
-            change.current:SetAttribute("EuzicaInstalled", change.originalAttribute)
-        else
-            change.instance:Destroy()
-        end
-    end
-    error("euzica: falló la instalación. " .. tostring(problem), 0)
-end
-
-print("euzica instalado. Pulsa Play para abrir el menú.")
