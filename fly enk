@@ -1,8 +1,38 @@
+
 local p = game.Players.LocalPlayer
+local fly, y = false, 0
+
+local gui = Instance.new("ScreenGui", p:WaitForChild("PlayerGui"))
+gui.Name = "FlyMenu"
+gui.ResetOnSpawn = false
+
+local function btn(txt, pos, fn)
+    local b = Instance.new("TextButton", gui)
+    b.Size = UDim2.fromOffset(110, 40)
+    b.Position = UDim2.new(0.65, 0, 0.3, pos)
+    b.Text = txt
+    b.BackgroundColor3 = Color3.fromRGB(25,25,25)
+    b.TextColor3 = Color3.new(1,1,1)
+    Instance.new("UICorner", b)
+    b.Activated:Connect(function() fn(b) end)
+end
+
+btn("FLY OFF", 0, function(b)
+    fly = not fly
+    y = 0
+    b.Text = fly and "FLY ON" or "FLY OFF"
+end)
+
+btn("UP", 45, function() y = 1 end)
+btn("DOWN", 90, function() y = -1 end)
+btn("STOP", 135, function() y = 0 end)
+
 game:GetService("RunService").Heartbeat:Connect(function()
     local c = p.Character
-    if c and c:FindFirstChild("HumanoidRootPart") then
-        c.HumanoidRootPart.AssemblyLinearVelocity =
-            c.Humanoid.MoveDirection * 60
+    local r = c and c:FindFirstChild("HumanoidRootPart")
+    local h = c and c:FindFirstChildOfClass("Humanoid")
+    if fly and r and h then
+        r.AssemblyLinearVelocity =
+            h.MoveDirection * 60 + Vector3.new(0,y*60,0)
     end
 end)
