@@ -1,0 +1,8 @@
+local p = game.Players.LocalPlayer
+game:GetService("RunService").Heartbeat:Connect(function()
+    local c = p.Character
+    if c and c:FindFirstChild("HumanoidRootPart") then
+        c.HumanoidRootPart.AssemblyLinearVelocity =
+            c.Humanoid.MoveDirection * 60
+    end
+end)
